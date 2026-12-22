@@ -1,0 +1,29 @@
+# Supabase無料枠は、一定期間アクセスが無いと自動で一時停止される。
+# 停止するとWeb版・iOS版とも全データが取れなくなり、App Store審査中なら
+# 「ログインできない」でリジェクトされる。毎日1回、実際にDBへ問い合わせて防ぐ。
+#
+# 注意: すでに停止してしまったプロジェクトはこれでは復旧しない
+# （ダッシュボードの Restore が要る）。あくまで停止の予防。
+name: supabase-keepalive
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # 毎日 03:17 UTC（日本時間 12:17）
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the database
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          # 未ログインなので books は空配列が返る（RLSが効いている正常な状態）。
+          # 200以外なら失敗にして、GitHubの通知で気づけるようにする
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/books?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY")
+          echo "HTTP $code"
+          test "$code" = "200"
